@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Oda Laboratory — Cover Flow</title>
+
+<style>
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+
+    font-family:
+        -apple-system,
+        BlinkMacSystemFont,
+        "Helvetica Neue",
+        Arial,
+        sans-serif;
+
+    background: #111;
+    color: white;
+}
+
+.coverflow {
+    position: relative;
+
+    width: 100vw;
+    height: 100vh;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    overflow: hidden;
+
+    perspective: 1200px;
+
+    background:
+        radial-gradient(
+            ellipse at center,
+            #333 0%,
+            #1d1d1d 38%,
+            #111 75%,
+            #090909 100%
+        );
+
+    touch-action: none;
+}
+
+.stage {
+    position: relative;
+
+    width: 100%;
+    height: 65vh;
+
+    transform-style: preserve-3d;
+}
+
+.item {
+    position: absolute;
+
+    left: 50%;
+    top: 50%;
+
+    width: min(42vw, 500px);
+    height: min(55vh, 620px);
+
+    transform-style: preserve-3d;
+
+    transform-origin: center center;
+
+    transition:
+        transform 0.35s cubic-bezier(.2,.8,.2,1),
+        opacity 0.35s ease,
+        filter 0.35s ease;
+
+    cursor: pointer;
+
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+.item img {
+    width: 100%;
+    height: 100%;
+
+    object-fit: contain;
+
+    display: block;
+
+    pointer-events: none;
+
+    border-radius: 3px;
+
+    box-shadow:
+        0 20px 50px rgba(0,0,0,.5),
+        0 4px 12px rgba(0,0,0,.35);
+}
+
+.item::after {
+    content: "";
+
+    position: absolute;
+
+    left: 0;
+    right: 0;
+
+    top: calc(100% + 8px);
+
+    height: 100%;
+
+    background: inherit;
+
+    transform: scaleY(-1);
+
+    opacity: 0.12;
+
+    mask-image:
+        linear-gradient(
+            to bottom,
+            rgba(0,0,0,.5),
+            transparent 55%
+        );
+
+    -webkit-mask-image:
+        linear-gradient(
+            to bottom,
+            rgba(0,0,0,.5),
+            transparent 55%
+        );
+}
+
+.item.center {
+    filter: brightness(1);
+    z-index: 100;
+}
+
+.item.side {
+    filter: brightness(.72);
+}
+
+.topbar {
+    position: fixed;
+
+    top: 0;
+    left: 0;
+    right: 0;
+
+    height: 52px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    z-index: 500;
+
+    background:
+        linear-gradient(
+            to bottom,
+            rgba(60,60,60,.9),
+            rgba(25,25,25,.85)
+        );
+
+    border-bottom:
+        1px solid rgba(255,255,255,.12);
+
+    backdrop-filter: blur(20px);
+}
+
+.title {
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: .06em;
+    opacity: .9;
+}
+
+@media (max-width: 700px) {
+    .title {
+        font-size: 16px;
+        letter-spacing: .03em;
+        white-space: nowrap;
+    }
+}
+
+.bottom {
+    position: fixed;
+
+    left: 0;
+    right: 0;
+    bottom: 0;
+
+    height: 90px;
+
+    z-index: 500;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background:
+        linear-gradient(
+            to top,
+            rgba(10,10,10,.95),
+            rgba(10,10,10,.65),
+            transparent
+        );
+}
+
+.counter {
+    font-size: 12px;
+    letter-spacing: .12em;
+    opacity: .6;
+}
+
+
+/* =========================================
+   MOBILE
+========================================= */
+
+@media (max-width: 700px) {
+
+    .stage {
+        height: 62vh;
+    }
+
+    .item {
+        width: 48vw;
+        height: 50vh;
+    }
+
+    .topbar {
+        height: 46px;
+    }
+
+    .title {
+        font-size: 11px;
+    }
+
+    .bottom {
+        height: 80px;
+    }
+
+    .counter {
+        font-size: 11px;
+    }
+}
+
+
+/* =========================================
+   VERY SMALL PHONE
+========================================= */
+
+@media (max-width: 390px) {
+
+    .item {
+        width: 44vw;
+        height: 48vh;
+    }
+}
+
+</style>
+</head>
+
+
+<body>
+
+
+<div class="topbar">
+    <div class="title">
+        KOICHI ODA — ARCHIVE｜卒アル写真から
+    </div>
+</div>
+
+
+<main
+    class="coverflow"
+    id="coverflow"
+>
+
+    <div
+        class="stage"
+        id="stage"
+    ></div>
+
+</main>
+
+
+<div class="bottom">
+
+    <div
+        class="counter"
+        id="counter"
+    >
+        01 / 09
+    </div>
+
+</div>
+
+
+<script>
+
+/* =========================================
+   SETTINGS
+========================================= */
+
+const totalImages = 9;
+
+const stage = document.getElementById("stage");
+const coverflow = document.getElementById("coverflow");
+const counter = document.getElementById("counter");
+
+
+/* =========================================
+   POSITION
+========================================= */
+
+/*
+ * position = 見た目上の現在位置
+ * 0.0 → 1枚目
+ * 1.0 → 2枚目
+ *
+ * ドラッグ中は小数で滑らかに動く。
+ */
+
+let position = 0;
+
+
+/*
+ * current = 選択されている写真
+ * 必ず整数。
+ */
+
+let current = 0;
+
+
+/* =========================================
+   TOUCH STATE
+========================================= */
+
+let touching = false;
+let touchStartX = 0;
+let touchStartPosition = 0;
+
+
+/* =========================================
+   CREATE IMAGES
+========================================= */
+
+for (let i = 0; i < totalImages; i++) {
+
+    const item = document.createElement("div");
+    item.className = "item";
+
+    const img = document.createElement("img");
+
+    const number = String(i + 1).padStart(2, "0");
+
+    img.src = `images/${number}.png`;
+    img.alt = `Oda Laboratory ${number}`;
+
+    item.appendChild(img);
+    stage.appendChild(item);
+
+
+    item.addEventListener("click", () => {
+
+        current = i;
+        position = i;
+
+        update();
+
+    });
+
+}
+
+
+/* =========================================
+   UPDATE COVER FLOW
+========================================= */
+
+function update() {
+
+    const items = document.querySelectorAll(".item");
+
+    const isMobile = window.innerWidth <= 700;
+
+    const sideGap = isMobile ? 115 : 170;
+    const depthGap = isMobile ? 65 : 95;
+
+
+    /*
+     * position は連続値。
+     *
+     * 例：
+     * 2.0 → 3枚目が完全に中央
+     * 2.5 → 3枚目と4枚目の間
+     *
+     * ただし「選択中」は常に
+     * position に最も近い1枚。
+     */
+
+    const selectedIndex =
+        Math.max(
+            0,
+            Math.min(
+                totalImages - 1,
+                Math.round(position)
+            )
+        );
+
+
+    items.forEach((item, index) => {
+
+        const distance = index - position;
+
+        let x = 0;
+        let z = 0;
+        let rotate = 0;
+        let scale = 1;
+        let opacity = 1;
+
+
+        /* =================================
+           CENTER
+        ================================= */
+
+        /*
+         * position が整数でなくても、
+         * 一番近い写真を中央へ向かって連続的に動かす。
+         *
+         * これにより
+         *
+         * 01 → 02 → 03 → 04
+         *
+         * が途中でワープせず通過する。
+         */
+
+        if (Math.abs(distance) < 1) {
+
+            const d = Math.abs(distance);
+
+            /*
+             * 中央から離れるにつれて、
+             * 少しずつ左右へ開いていく。
+             */
+
+            x =
+                distance * sideGap;
+
+            z =
+                180 -
+                d * 140;
+
+            rotate =
+                -distance * 65;
+
+            scale =
+                isMobile
+                    ? 1 - d * 0.28
+                    : 1 - d * 0.22;
+
+            opacity =
+                1 - d * 0.28;
+
+            /*
+             * 最も中央に近い写真だけを
+             * center扱いにする。
+             */
+
+            if (index === selectedIndex) {
+
+                item.classList.add("center");
+                item.classList.remove("side");
+
+            } else {
+
+                item.classList.remove("center");
+                item.classList.add("side");
+
+            }
+
+        }
+
+
+        /* =================================
+           LEFT
+        ================================= */
+
+        else if (distance < 0) {
+
+            const d = Math.abs(distance);
+
+            x =
+                -sideGap -
+                (d - 1) * depthGap;
+
+            z = -d * 70;
+
+            rotate = 65;
+
+            if (isMobile) {
+
+                scale =
+                    Math.max(
+                        .38,
+                        0.72 - d * .08
+                    );
+
+            } else {
+
+                scale =
+                    Math.max(
+                        .55,
+                        1 - d * .08
+                    );
+
+            }
+
+            opacity =
+                Math.max(
+                    .22,
+                    1 - d * .15
+                );
+
+            item.classList.remove("center");
+            item.classList.add("side");
+
+        }
+
+
+        /* =================================
+           RIGHT
+        ================================= */
+
+        else {
+
+            const d = distance;
+
+            x =
+                sideGap +
+                (d - 1) * depthGap;
+
+            z = -d * 70;
+
+            rotate = -65;
+
+            if (isMobile) {
+
+                scale =
+                    Math.max(
+                        .38,
+                        0.72 - d * .08
+                    );
+
+            } else {
+
+                scale =
+                    Math.max(
+                        .55,
+                        1 - d * .08
+                    );
+
+            }
+
+            opacity =
+                Math.max(
+                    .22,
+                    1 - d * .15
+                );
+
+            item.classList.remove("center");
+            item.classList.add("side");
+
+        }
+
+
+        item.style.transform = `
+            translate(-50%, -50%)
+            translateX(${x}px)
+            translateZ(${z}px)
+            rotateY(${rotate}deg)
+            scale(${scale})
+        `;
+
+        item.style.opacity = opacity;
+
+        /*
+         * 一番中央に近い写真を最前面に。
+         */
+
+        item.style.zIndex =
+            index === selectedIndex
+                ? 100
+                : 100 - Math.round(Math.abs(distance));
+
+    });
+
+
+    /* =================================
+       COUNTER
+    ================================= */
+
+    const displayNumber =
+        selectedIndex + 1;
+
+    counter.textContent =
+        `${String(displayNumber).padStart(2, "0")} / ${String(totalImages).padStart(2, "0")}`;
+
+}
+
+
+/* =========================================
+   SNAP
+========================================= */
+
+function snapToNearest() {
+
+    current =
+        Math.round(position);
+
+    current =
+        Math.max(
+            0,
+            Math.min(
+                totalImages - 1,
+                current
+            )
+        );
+
+    position = current;
+
+    update();
+
+}
+
+
+/* =========================================
+   NEXT / PREVIOUS
+========================================= */
+
+function next() {
+
+    if (current < totalImages - 1) {
+
+        current++;
+        position = current;
+
+        update();
+
+    }
+
+}
+
+
+function previous() {
+
+    if (current > 0) {
+
+        current--;
+        position = current;
+
+        update();
+
+    }
+
+}
+
+
+/* =========================================
+   MOBILE TOUCH
+========================================= */
+
+/*
+ * スマホもPCと同じ連続ドラッグ。
+ *
+ * position は小数で連続的に変化する。
+ *
+ * 例えば大きくスワイプすると、
+ *
+ * 01 → 02 → 03 → 04 → 05
+ *
+ * の各写真が実際に中央を通過する。
+ *
+ * 指を離したところでは、
+ * 一番近い写真へスナップする。
+ */
+
+coverflow.addEventListener(
+    "touchstart",
+    (event) => {
+
+        const touch = event.touches[0];
+
+        touching = true;
+
+        touchStartX = touch.clientX;
+
+        touchStartPosition = position;
+
+    },
+    {
+        passive: true
+    }
+);
+
+
+coverflow.addEventListener(
+    "touchmove",
+    (event) => {
+
+        if (!touching) {
+            return;
+        }
+
+
+        const touch = event.touches[0];
+
+        const dx =
+            touch.clientX - touchStartX;
+
+
+        /*
+         * 1枚分の指の移動距離。
+         *
+         * PCのトラックパッドと同じく、
+         * positionを連続的に動かす。
+         */
+
+        const pixelsPerItem = 150;
+
+
+        position =
+            touchStartPosition -
+            dx / pixelsPerItem;
+
+
+        /*
+         * 範囲制限
+         */
+
+        position =
+            Math.max(
+                0,
+                Math.min(
+                    totalImages - 1,
+                    position
+                )
+            );
+
+
+        /*
+         * ここで毎回updateすることで、
+         * 通過する写真も実際に中央を通る。
+         */
+
+        update();
+
+    },
+    {
+        passive: true
+    }
+);
+
+
+coverflow.addEventListener(
+    "touchend",
+    () => {
+
+        if (!touching) {
+            return;
+        }
+
+        touching = false;
+
+        snapToNearest();
+
+    },
+    {
+        passive: true
+    }
+);
+
+
+coverflow.addEventListener(
+    "touchcancel",
+    () => {
+
+        if (!touching) {
+            return;
+        }
+
+        touching = false;
+
+        snapToNearest();
+
+    },
+    {
+        passive: true
+    }
+);
+
+
+/* =========================================
+   PC TRACKPAD / MOUSE WHEEL
+========================================= */
+
+/*
+ * PCは現在の「1枚ずつ選択」方式を維持。
+ */
+
+let wheelAccumulator = 0;
+let wheelLocked = false;
+
+const wheelThreshold = 80;
+const wheelCooldown = 80;
+
+
+coverflow.addEventListener(
+    "wheel",
+    (event) => {
+
+        event.preventDefault();
+
+
+        const delta =
+            Math.abs(event.deltaX) >
+            Math.abs(event.deltaY)
+                ? event.deltaX
+                : event.deltaY;
+
+
+        if (Math.abs(delta) < 1) {
+            return;
+        }
+
+
+        if (wheelLocked) {
+            return;
+        }
+
+
+        wheelAccumulator += delta;
+
+
+        if (
+            Math.abs(wheelAccumulator) <
+            wheelThreshold
+        ) {
+            return;
+        }
+
+
+        const direction =
+            wheelAccumulator > 0
+                ? 1
+                : -1;
+
+
+        wheelAccumulator = 0;
+        wheelLocked = true;
+
+
+        if (direction > 0) {
+            next();
+        } else {
+            previous();
+        }
+
+
+        setTimeout(
+            () => {
+                wheelLocked = false;
+            },
+            wheelCooldown
+        );
+
+    },
+    {
+        passive: false
+    }
+);
+
+
+/* =========================================
+   KEYBOARD
+========================================= */
+
+document.addEventListener(
+    "keydown",
+    (event) => {
+
+        if (event.key === "ArrowRight") {
+            next();
+        }
+
+        if (event.key === "ArrowLeft") {
+            previous();
+        }
+
+    }
+);
+
+
+/* =========================================
+   RESIZE
+========================================= */
+
+window.addEventListener(
+    "resize",
+    () => {
+        update();
+    }
+);
+
+
+/* =========================================
+   INITIALIZE
+========================================= */
+
+position = 0;
+current = 0;
+
+update();
+
+</script>
+
+</body>
+</html>
